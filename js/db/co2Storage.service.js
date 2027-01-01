@@ -3,6 +3,7 @@
 
 import CO2Reading from './co2Reading.schema.js';
 import mongoDBService from './mongodb.service.js';
+import { BUILDINGS } from './demoBuildings.js';
 import { inferBuildingTypeFromId } from './recommendationDefaults.js';
 
 /**
@@ -281,14 +282,12 @@ class CO2StorageService {
    * @param {string} buildingId - Building identifier
    * @returns {Promise<Array>} Aggregated emissions by source
    */
-  async getAggregatedEmissions(buildingId) {
-    const demoBuildings = ['office-demo-001', 'campus-demo-001'];
-
-    if (demoBuildings.includes(buildingId)) {
+  async getAggregatedEmissions(buildingId, buildingType) {
+    if (BUILDINGS.some(row => row.buildingId === buildingId)) {
       return this.getAggregatedEmissionsForDemo(buildingId);
     }
 
-    return this.getAggregatedEmissionsFromLiveData(buildingId);
+    return this.getAggregatedEmissionsFromLiveData(buildingId, buildingType);
   }
 
   /**
@@ -302,28 +301,15 @@ class CO2StorageService {
    * @returns {Promise<Array>} Mock aggregated emissions
    */
   async getAggregatedEmissionsForDemo(buildingId) {
-    const demoData = {
-      'office-demo-001': [
-        { emissionSource: 'HVAC', actualPercentage: 55 },  // Exceeds ~40% baseline
-        { emissionSource: 'LIGHTING', actualPercentage: 28 }, // Exceeds ~20% baseline
-        { emissionSource: 'ELECTRICITY', actualPercentage: 15 },
-        { emissionSource: 'EQUIPMENT', actualPercentage: 35 }  // Exceeds ~25% baseline
-      ],
-      'campus-demo-001': [
-        { emissionSource: 'HVAC', actualPercentage: 50 },
-        { emissionSource: 'TRANSPORT', actualPercentage: 45 },
-        { emissionSource: 'LIGHTING', actualPercentage: 22 }
-      ]
-    };
-
-    return demoData[buildingId] || [];
+    const demo = BUILDINGS.find(row => row.buildingId === buildingId);
+    return demo ? demo.emissions.map(row => ({ ...row })) : [];
   }
 
   /**
    * Build a recommendation-friendly proxy breakdown from recent live CO2 telemetry.
    * This is a heuristic fallback until source-specific metering is available.
    */
-  async getAggregatedEmissionsFromLiveData(buildingId) {
+  async getAggregatedEmissionsFromLiveData(buildingId, buildingType = inferBuildingTypeFromId(buildingId)) {
     await this.init();
 
     const readings = await this.getRecent(24, buildingId, 288);
@@ -342,7 +328,6 @@ class CO2StorageService {
       throw new Error(`Recent sensor data for '${buildingId}' is invalid or incomplete.`);
     }
 
-    const buildingType = inferBuildingTypeFromId(buildingId);
     const avgCo2 = normalized.reduce((sum, reading) => sum + reading.co2, 0) / normalized.length;
     const peakCo2 = normalized.reduce((max, reading) => Math.max(max, reading.co2), 0);
     const minCo2 = normalized.reduce((min, reading) => Math.min(min, reading.co2), normalized[0].co2);

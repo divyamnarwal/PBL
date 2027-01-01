@@ -4,6 +4,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import { createHash } from 'node:crypto';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
@@ -24,7 +25,26 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Security headers
-app.use(helmet());
+// Match the external scripts and services used by the built dashboard.
+const tailwindConfig = "tailwind.config = { darkMode: 'class' }";
+const configHash = createHash('sha256').update(tailwindConfig).digest('base64');
+const serviceOrigins = [
+  process.env.VITE_API_BASE_URL,
+  process.env.VITE_MQTT_BROKER_URL || 'ws://localhost:9001',
+  process.env.VITE_PREDICTION_API_URL || 'http://127.0.0.1:8010'
+].filter(url => /^(https?|wss?):\/\//i.test(url)).map(url => new URL(url).origin);
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      scriptSrc: ["'self'", 'https://cdn.tailwindcss.com', 'https://cdn.jsdelivr.net',
+        "'sha256-" + configHash + "'"],
+      connectSrc: ["'self'", 'https://api.waqi.info', 'https://identitytoolkit.googleapis.com',
+        'https://securetoken.googleapis.com', ...serviceOrigins],
+      upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
+    }
+  }
+}));
 
 // Rate limiting — 100 requests per 15 minutes per IP on API routes
 app.use('/api/', rateLimit({

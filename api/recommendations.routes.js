@@ -48,7 +48,7 @@ const validateBuildingType = (req, res, next) => {
 
 const validateMongoId = (req, res, next) => {
   const id = req.params.id;
-  if (!id || typeof id !== 'string' || id.length > 50) {
+  if (!/^[a-f0-9]{24}$/i.test(id)) {
     return res.status(400).json({
       success: false,
       error: 'Invalid recommendation ID'
@@ -69,8 +69,11 @@ const asyncHandler = (fn) => (req, res, next) => {
  * Generate carbon reduction recommendations for a building
  */
 router.post('/generate', validateBuildingId, validateBuildingType, asyncHandler(async (req, res) => {
-  const { buildingId, organizationId } = req.body;
-  const buildingType = req.body.buildingType || inferBuildingTypeFromId(buildingId);
+  const { buildingId, organizationId = null } = req.body ?? {};
+  if (organizationId !== null && (typeof organizationId !== 'string' || !organizationId.trim() || organizationId.length > 50)) {
+    return res.status(400).json({ success: false, error: 'Invalid organizationId' });
+  }
+  const buildingType = req.body?.buildingType || inferBuildingTypeFromId(buildingId);
 
   // Required field validation
   if (!buildingId || !buildingType) {
@@ -86,7 +89,7 @@ router.post('/generate', validateBuildingId, validateBuildingType, asyncHandler(
 
   // Fetch aggregated emission data for the building
   // Returns: [{ emissionSource, actualPercentage }, ...]
-  const aggregatedData = await co2StorageService.getAggregatedEmissions(buildingId);
+  const aggregatedData = await co2StorageService.getAggregatedEmissions(buildingId, buildingType);
 
   if (!aggregatedData || aggregatedData.length === 0) {
     return res.status(404).json({
@@ -110,7 +113,10 @@ router.post('/generate', validateBuildingId, validateBuildingType, asyncHandler(
   if (insights.length === 0) {
     return res.json({
       success: true,
-      message: 'No new recommendations - all emissions within normal range',
+      message: analysisResult.summary.comparedCount
+        ? 'No high usage detected among profiled sources'
+        : 'No valid sources with matching baselines',
+      healthScore: analysisResult.summary.healthScore,
       recommendations: [],
       summary: analysisResult.summary
     });
@@ -123,9 +129,7 @@ router.post('/generate', validateBuildingId, validateBuildingType, asyncHandler(
     isResolved: false,
     emissionSource: { $in: insights.map(i => i.emissionSource) }
   };
-  if (organizationId) {
-    existingQuery.organizationId = organizationId;
-  }
+  existingQuery.organizationId = organizationId;
 
   const existingRecommendations = await Recommendation.find(existingQuery);
 
@@ -212,7 +216,7 @@ router.get('/active', validateBuildingId, asyncHandler(async (req, res) => {
   let recommendations;
 
   if (buildingId) {
-    recommendations = await Recommendation.getActiveByBuilding(buildingId);
+    recommendations = await Recommendation.getActiveByBuilding(buildingId, organizationId || null);
   } else {
     recommendations = await Recommendation.getActiveByOrganization(organizationId);
   }
@@ -230,7 +234,7 @@ router.get('/active', validateBuildingId, asyncHandler(async (req, res) => {
  */
 router.patch('/:id/resolve', validateMongoId, asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { userId } = req.body;
+  const { userId } = req.body ?? {};
 
   // Ensure MongoDB connection
   await mongoDBService.connect();
@@ -329,7 +333,7 @@ function generateRecommendationText(insight) {
     HIGH: 'Urgently'
   };
 
-  return `${severityPrefix[severity]}: ${baseAction} Current usage exceeds baseline by ${deviation.toFixed(1)}%.`;
+  return `${severityPrefix[severity]}: ${baseAction} Current usage exceeds baseline by ${deviation.toFixed(1)} percentage points.`;
 }
 
 /**

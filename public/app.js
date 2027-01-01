@@ -1,7 +1,17 @@
 // ===============================================
 // CARBON NEUTRALITY - MAIN APP.JS
 // ===============================================
-import { getDashboardChatStatus, sendDashboardChatMessage } from '/js/chat-api.service.js';
+import Chart from 'chart.js/auto';
+import { startSimulation, project } from './simulation.js';
+
+if (__AUTH_ENABLED__) {
+  document.getElementById('logout-btn').hidden = false;
+  import('/js/auth.js');
+}
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+Chart.defaults.animation = reduced.matches ? false : { duration: 450 };
+startSimulation();
 
 // ===== THEME & NAVIGATION =====
 const htmlEl = document.documentElement;
@@ -26,175 +36,52 @@ themeToggle?.addEventListener("click", () => {
   iconMoon?.classList.toggle("hidden", nowDark);
 });
 
-mobileOpen?.addEventListener("click", () => {
-  alert("Mobile navigation drawer coming soon!");
+const nav = document.querySelector('header nav');
+function menu(open) {
+  nav.classList.toggle('open', open);
+  mobileOpen.setAttribute('aria-expanded', String(open));
+}
+mobileOpen.onclick = () => menu(!nav.classList.contains('open'));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') menu(false);
 });
 
-document.querySelectorAll("a[href^='#']").forEach(anchor => {
-  anchor.addEventListener("click", event => {
-    const href = anchor.getAttribute("href");
-    if (!href || href === "#") return;
-    event.preventDefault();
-    const targetEl = document.querySelector(href);
-    if (!targetEl) return;
-    const headerOffset = 80;
-    const top = targetEl.getBoundingClientRect().top + window.pageYOffset - headerOffset;
-    window.scrollTo({ top, behavior: "smooth" });
-  });
-});
-
-// ===== COLLAPSIBLE SECTIONS =====
-document.querySelectorAll(".collapsible-header").forEach(header => {
-  header.addEventListener("click", function() {
-    const section = this.closest(".collapsible-section");
-    if (!section) return;
-    
-    const content = section.querySelector(".collapsible-content");
-    if (!content) return;
-    
-    if (section.classList.contains("collapsed")) {
-      section.classList.remove("collapsed");
-      content.style.maxHeight = content.scrollHeight + "px";
-      setTimeout(() => {
-        content.style.maxHeight = "";
-      }, 300);
-    } else {
-      content.style.maxHeight = content.scrollHeight + "px";
-      requestAnimationFrame(() => {
-        section.classList.add("collapsed");
-        content.style.maxHeight = "";
-      });
-    }
-  });
-});
-
-// ===== EMPTY STATE DETECTION & AUTO-EXPANSION =====
-const SectionStateManager = {
-  sections: {
-    dashboard: document.querySelector('.collapsible-section[data-section="dashboard"]'),
-    calculator: document.querySelector('.collapsible-section[data-section="calculator"]'),
-    'real-time-monitor': document.querySelector('.collapsible-section[data-section="real-time-monitor"]'),
-    travel: document.querySelector('.collapsible-section[data-section="travel"]'),
-    insights: document.querySelector('.collapsible-section[data-section="insights"]'),
-    about: document.querySelector('.collapsible-section[data-section="about"]')
-  },
-
-  checkEmptyStates() {
-    this.checkTravelSection();
-    this.checkInsightsSection();
-    this.checkRealTimeMonitorSection();
-  },
-
-  checkTravelSection() {
-    const section = this.sections.travel;
-    if (!section || !section.classList.contains('collapsed')) return;
-
-    const tripCountEl = document.getElementById('quick-trip-count');
-    if (!tripCountEl) return;
-
-    const tripCount = tripCountEl.textContent.trim();
-    const hasData = tripCount !== '0 legs' && tripCount !== '';
-
-    if (hasData) {
-      this.expandSection('travel');
-    }
-  },
-
-  checkInsightsSection() {
-    const section = this.sections.insights;
-    if (!section || !section.classList.contains('collapsed')) return;
-
-    const forecastEl = document.getElementById('ins-forecast');
-    const topEl = document.getElementById('ins-top');
-
-    if (!forecastEl || !topEl) return;
-
-    const hasForecastData = forecastEl.textContent.trim() !== '—' && forecastEl.textContent.trim() !== '' && forecastEl.textContent.trim() !== '0 kg';
-    const hasTopData = topEl.textContent.trim() !== '—' && topEl.textContent.trim() !== '';
-
-    if (hasForecastData || hasTopData) {
-      this.expandSection('insights');
-    }
-  },
-
-  checkRealTimeMonitorSection() {
-    const section = this.sections['real-time-monitor'];
-    if (!section || !section.classList.contains('collapsed')) return;
-
-    const co2ValueEl = document.getElementById('co2-value');
-    const statusTextEl = document.getElementById('status-text');
-    const sensorStatusEl = document.getElementById('sensor-status');
-
-    if (!co2ValueEl || !statusTextEl) return;
-
-    const co2Value = co2ValueEl.textContent.trim();
-    const statusText = statusTextEl.textContent.trim();
-    const sensorStatus = sensorStatusEl ? sensorStatusEl.textContent.trim() : '';
-
-    const hasValidData = 
-      co2Value !== '0' && 
-      co2Value !== '' &&
-      co2Value !== '--' &&
-      !statusText.includes('Connecting') &&
-      !statusText.includes('Waiting') &&
-      !statusText.includes('Initializing') &&
-      sensorStatus !== 'Initializing...';
-
-    if (hasValidData) {
-      this.expandSection('real-time-monitor');
-    }
-  },
-
-  expandSection(sectionKey) {
-    const section = this.sections[sectionKey];
-    if (!section || !section.classList.contains('collapsed')) return;
-    
-    const content = section.querySelector('.collapsible-content');
-    if (!content) {
-      section.classList.remove('collapsed');
-      console.log(`📂 Auto-expanded section: ${sectionKey}`);
-      return;
-    }
-    
-    content.style.maxHeight = content.scrollHeight + "px";
-    section.classList.remove('collapsed');
-    setTimeout(() => {
-      content.style.maxHeight = "";
-    }, 300);
-    
-    console.log(`📂 Auto-expanded section: ${sectionKey}`);
-  },
-
-  startMonitoring() {
-    this.checkEmptyStates();
-    
-    setInterval(() => {
-      this.checkEmptyStates();
-    }, 3000);
+function expand(key, open = true) {
+  const section = document.querySelector('[data-section="' + key + '"]');
+  if (!section) return;
+  section.classList.toggle('collapsed', !open);
+  section.querySelector('.collapsible-header').setAttribute('aria-expanded', String(open));
+  if (open && !reduced.matches) {
+    section.querySelector('.collapsible-content').animate(
+      [{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],
+      {duration:260, easing:'ease-out'});
   }
-};
-
-document.addEventListener('DOMContentLoaded', () => {
-  window.SectionStateManager = SectionStateManager;
-  
-  document.querySelectorAll('.collapsible-section:not(.collapsed)').forEach(section => {
-    const content = section.querySelector('.collapsible-content');
-    if (content) {
-      content.style.maxHeight = content.scrollHeight + "px";
-      setTimeout(() => {
-        content.style.maxHeight = "";
-      }, 300);
+}
+document.querySelectorAll('.collapsible-header').forEach(header => {
+  const section = header.closest('.collapsible-section');
+  header.tabIndex = 0;
+  header.setAttribute('aria-expanded', String(!section.classList.contains('collapsed')));
+  header.onclick = event => {
+    if (!event.target.closest('button,input,select,option')) {
+      expand(section.dataset.section, section.classList.contains('collapsed'));
     }
-  });
-  
-  SectionStateManager.startMonitoring();
+  };
+  header.onkeydown = e => {
+    if (e.target === header && ['Enter',' '].includes(e.key)) {
+      e.preventDefault();
+      header.click();
+    }
+  };
 });
+document.querySelectorAll('a[href^="#"]').forEach(link => {
+  link.onclick = () => {
+    menu(false);
+    expand(link.hash.slice(1));
+  };
+});
+window.addEventListener('hashchange', () => expand(location.hash.slice(1)));
 
-// ===== AQI DASHBOARD (Legacy API) =====
-// ===== AQI DASHBOARD (Legacy API) =====
-// WAQI token loaded from Vite env so secrets stay out of source control.
-const WAQI_TOKEN = typeof import.meta !== 'undefined' && import.meta.env?.VITE_WAQI_TOKEN || '';
-
+// Built-in examples only.
 const aqiCityInput = document.getElementById("aqi-city-input");
 const aqiSearchBtn = document.getElementById("aqi-search");
 const aqiValueEl = document.getElementById("aqi-value-container");
@@ -414,246 +301,37 @@ function renderPollutants(pollutants) {
   });
 }
 
-async function fetchFromLegacyAPI(city) {
-  const url = `https://api.waqi.info/feed/${encodeURIComponent(city)}/?token=${WAQI_TOKEN}`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("AQI service unavailable");
-
-  const payload = await response.json();
-  if (payload.status !== "ok") throw new Error(typeof payload.data === "string" ? payload.data : "City not supported");
-
-  const station = payload.data;
-  const pollutants = {
-    pm25: station.iaqi?.pm25?.v ?? null,
-    pm10: station.iaqi?.pm10?.v ?? null,
-    carbon_monoxide: station.iaqi?.co?.v ?? null,
-    nitrogen_dioxide: station.iaqi?.no2?.v ?? null,
-    sulphur_dioxide: station.iaqi?.so2?.v ?? null,
-    ozone: station.iaqi?.o3?.v ?? null
-  };
-
-  return {
-    aqi: Number(station.aqi),
-    timestamp: station.time?.iso || new Date().toISOString(),
-    location: { name: station.city?.name || city },
-    dominant: station.dominentpol || null,
-    pollutants
-  };
+for (const [key, city] of Object.entries(fallbackAQI)) {
+  aqiCityInput.add(new Option(city.location.name.split(',')[0], key));
 }
-
-function useFallbackAQI(cityKey) {
-  const fallbackEntry = fallbackAQI[cityKey] || fallbackAQI.jaipur;
-  if (!fallbackEntry) return null;
-
-  return {
-    aqi: fallbackEntry.aqi,
-    timestamp: fallbackEntry.timestamp(),
-    location: fallbackEntry.location,
-    dominant: fallbackEntry.dominant,
-    pollutants: fallbackEntry.pollutants
-  };
+function showSample() {
+  const sample = fallbackAQI[aqiCityInput.value];
+  styleAQI(sample.aqi);
+  aqiCityEl.textContent = sample.location.name;
+  aqiTimestampEl.textContent = 'Sample data · illustrative only';
+  aqiDominantEl.textContent = sample.dominant;
+  renderPollutants(sample.pollutants);
+  expand('dashboard');
 }
-
-async function fetchAQI(city = "Jaipur") {
-  const searchValue = city.trim() || "Jaipur";
-  const normalizedKey = normalizeCityKey(searchValue);
-
-  try {
-    aqiLoadingOverlay?.classList.remove("hidden");
-    if (aqiSearchBtn) {
-      aqiSearchBtn.disabled = true;
-      aqiSearchBtn.textContent = "Loading";
-    }
-
-    const apiResult = await fetchFromLegacyAPI(searchValue);
-    latestAQIData = apiResult;
-
-    styleAQI(apiResult.aqi);
-    aqiCityEl.textContent = apiResult.location.name;
-    aqiTimestampEl.textContent = `Updated: ${new Date(apiResult.timestamp).toLocaleString()}`;
-
-    if (apiResult.dominant) {
-      const dominantKey = apiResult.dominant.toLowerCase();
-      const label = pollutantLabel[dominantKey] || apiResult.dominant.toUpperCase();
-      aqiDominantEl.textContent = label;
-    } else {
-      aqiDominantEl.textContent = "-";
-    }
-
-    renderPollutants(apiResult.pollutants);
-  } catch (error) {
-    console.error("AQI fetch error:", error);
-
-    const fallback = useFallbackAQI(normalizedKey);
-    if (fallback) {
-      latestAQIData = fallback;
-      styleAQI(fallback.aqi);
-      aqiCityEl.textContent = `${fallback.location.name} (cached)`;
-      aqiTimestampEl.textContent = `Cached: ${new Date(fallback.timestamp).toLocaleString()}`;
-      aqiDominantEl.textContent = fallback.dominant || "-";
-      renderPollutants(fallback.pollutants);
-      return;
-    }
-
-    aqiValueEl.textContent = "?";
-    aqiValueEl.style.backgroundColor = "#6b7280";
-    aqiValueEl.style.color = "#ffffff";
-    aqiCityEl.textContent = "Unable to fetch AQI";
-    aqiTimestampEl.textContent = error.message || "Please try a different city";
-    aqiDominantEl.textContent = "-";
-    pollutantDetailsEl.innerHTML = "";
-  } finally {
-    aqiLoadingOverlay?.classList.add("hidden");
-    if (aqiSearchBtn) {
-      aqiSearchBtn.disabled = false;
-      aqiSearchBtn.textContent = "Search";
-    }
-  }
-}
-
-aqiSearchBtn?.addEventListener("click", () => {
-  fetchAQI(aqiCityInput?.value || "Jaipur");
-});
-
-aqiCityInput?.addEventListener("keypress", event => {
-  if (event.key === "Enter") {
-    event.preventDefault();
-    fetchAQI(aqiCityInput.value || "Jaipur");
-  }
-});
+aqiCityInput.onchange = showSample;
+aqiSearchBtn.onclick = () => {
+  expand('dashboard');
+  if (pollutantDetailsEl.classList.contains('hidden')) showPollutantsBtn.click();
+};
+showSample();
 
 showPollutantsBtn?.addEventListener("click", () => {
-  if (!latestAQIData) return;
   pollutantDetailsEl.classList.toggle("hidden");
   showPollutantsBtn.textContent = pollutantDetailsEl.classList.contains("hidden") ? "View Details" : "Hide Details";
 });
 
-fetchAQI("Jaipur");
-
-// ===== CHART HELPERS =====
-const miniForecastCtx = document.getElementById("mini-forecast");
-const dashboardForecastCtx = document.getElementById("dashboard-forecast");
 const footprintChartCtx = document.getElementById("fp-chart");
 const travelChartCtx = document.getElementById("t-chart");
 
-let miniForecastChart;
-let dashboardForecastChart;
 let footprintChart;
 let travelChart;
 
-function createMiniForecastChart() {
-  if (!miniForecastCtx) return;
-  miniForecastChart?.destroy();
 
-  miniForecastChart = new Chart(miniForecastCtx, {
-    type: "bar",
-    data: {
-      labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
-      datasets: [{
-        data: [120, 150, 180, 140, 160, 190],
-        backgroundColor: "#10b981",
-        borderRadius: 6
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      aspectRatio: 2,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { font: { size: 10 } } },
-        y: { beginAtZero: true, ticks: { font: { size: 10 } } }
-      }
-    }
-  });
-}
-
-function createDashboardForecastChart() {
-  if (!dashboardForecastCtx) return;
-  dashboardForecastChart?.destroy();
-
-  const labels = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const values = labels.map(() => Math.random() * 250 + 100);
-  const currentMonth = new Date().getMonth();
-  const currentMonthLabel = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][currentMonth];
-
-  const gradient = dashboardForecastCtx.getContext("2d").createLinearGradient(0, 0, 0, 160);
-  gradient.addColorStop(0, "rgba(16, 185, 129, 0.3)");
-  gradient.addColorStop(1, "rgba(16, 185, 129, 0)");
-
-  const pointColors = labels.map(label => 
-    label === currentMonthLabel ? "#10b981" : "transparent"
-  );
-  const pointRadii = labels.map(label => 
-    label === currentMonthLabel ? 6 : 3
-  );
-
-  dashboardForecastChart = new Chart(dashboardForecastCtx, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [{
-        data: values,
-        borderColor: "#10b981",
-        backgroundColor: gradient,
-        borderWidth: 3,
-        tension: 0.4,
-        fill: true,
-        pointBackgroundColor: pointColors,
-        pointBorderColor: pointColors,
-        pointRadius: pointRadii,
-        pointHoverRadius: 8,
-        pointBorderWidth: 3,
-        pointHoverBackgroundColor: "#10b981",
-        pointHoverBorderColor: "#ffffff"
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      aspectRatio: 2,
-      plugins: { 
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: "rgba(0, 0, 0, 0.8)",
-          padding: 12,
-          titleFont: { size: 13 },
-          bodyFont: { size: 12 },
-          cornerRadius: 8,
-          displayColors: false
-        }
-      },
-      scales: {
-        x: { 
-          grid: { display: false },
-          ticks: { 
-            font: { size: 11, weight: 500 },
-            color: "#6b7280"
-          } 
-        },
-        y: { 
-          beginAtZero: true, 
-          grid: { 
-            color: "rgba(107, 114, 128, 0.1)",
-            drawBorder: false
-          },
-          ticks: { 
-            font: { size: 11 },
-            color: "#6b7280",
-            padding: 10
-          } 
-        }
-      },
-      interaction: {
-        intersect: false,
-        mode: "index"
-      }
-    }
-  });
-}
-
-createMiniForecastChart();
-createDashboardForecastChart();
 
 // ===== FOOTPRINT CALCULATOR =====
 let fpCarEl, fpCarValEl, fpFlightsEl, fpFlightsValEl;
@@ -753,6 +431,7 @@ function calculateFootprint() {
   const total = Object.values(totals).reduce((sum, value) => sum + value, 0);
   fpTotalEl.textContent = `${total.toFixed(2)} t CO2e / yr`;
 
+  project(totals, total);
   const tips = [];
   if (car > 300) tips.push("Consider carpooling or switching commute modes.");
   if (flights > 20) tips.push("Try consolidating trips or exploring rail alternatives.");
@@ -763,7 +442,11 @@ function calculateFootprint() {
   // Update chart only if canvas is available
   const chartCtx = footprintChartCtx || document.getElementById("fp-chart");
   if (chartCtx) {
-    footprintChart?.destroy();
+    if (footprintChart) {
+      footprintChart.data.datasets[0].data = Object.values(totals);
+      footprintChart.update();
+      return;
+    }
 
     footprintChart = new Chart(chartCtx, {
       type: "doughnut",
@@ -1016,7 +699,8 @@ function calculatePlanStatistics(legs) {
     const legEmissionTotal = legTotal.totalEmission;
 
     totalEmission += legEmissionTotal;
-    totalDistance += leg.distance;
+    const distance = leg.distance * leg.trips * leg.months * (leg.roundTrip ? 2 : 1);
+    totalDistance += distance;
     totalTrips += leg.trips * leg.months;
 
     // Track emissions by mode
@@ -1025,7 +709,7 @@ function calculatePlanStatistics(legs) {
     }
     legsByMode[leg.mode].count += 1;
     legsByMode[leg.mode].emission += legEmissionTotal;
-    legsByMode[leg.mode].distance += leg.distance;
+    legsByMode[leg.mode].distance += distance;
 
     // Track top contributor
     if (legEmissionTotal > maxLegEmission) {
@@ -1071,8 +755,8 @@ function validateTravelInput() {
 
   const origin = tOriginEl.value;
   const destination = tDestEl.value;
-  const trips = parseInt(tTripsEl.value, 10);
-  const months = parseInt(tMonthsEl.value, 10);
+  const trips = Number(tTripsEl.value);
+  const months = Number(tMonthsEl.value);
 
   // Validate origin/destination are different
   if (origin === destination) {
@@ -1080,14 +764,14 @@ function validateTravelInput() {
   }
 
   // Validate trips per month
-  if (isNaN(trips) || trips < 1) {
+  if (!Number.isInteger(trips) || trips < 1) {
     errors.push("Trips per month must be at least 1");
   } else if (trips > 100) {
     errors.push("Trips per month cannot exceed 100");
   }
 
   // Validate forecast period
-  if (isNaN(months) || months < 1) {
+  if (!Number.isInteger(months) || months < 1) {
     errors.push("Forecast period must be at least 1 month");
   } else if (months > 12) {
     errors.push("Forecast period cannot exceed 12 months");
@@ -1204,6 +888,9 @@ function updateTravelSummary() {
   // Update chart and insights
   renderTravelChart(stats.monthlyForecast);
   updateInsights(stats);
+  updateQuickStats();
+  document.getElementById('plan-note').textContent = travelLegs.length
+    ? stats.totalEmission.toFixed(1) + ' kg CO₂e' : 'Add a trip to begin';
 }
 
 /**
@@ -1351,8 +1038,8 @@ function updateInsights(stats) {
     }
   }
 
-  if (hasMeaningfulData && SectionStateManager.sections.insights) {
-    SectionStateManager.expandSection('insights');
+  if (hasMeaningfulData && travelLegs.length) {
+    expand('insights');
   }
 }
 
@@ -1379,8 +1066,8 @@ function setupTravelPlannerEventListeners() {
     const origin = tOriginEl.value;
     const destination = tDestEl.value;
     const mode = tModeEl.value;
-    const trips = parseInt(tTripsEl.value, 10);
-    const months = parseInt(tMonthsEl.value, 10);
+    const trips = Number(tTripsEl.value);
+    const months = Number(tMonthsEl.value);
     const isRoundTrip = tRoundEl.value === "round";
 
     // Calculate leg emissions (centralized calculation)
@@ -1443,249 +1130,26 @@ function updateQuickStats() {
     const count = travelLegs.length;
     quickTripCountEl.textContent = count === 0 ? "0 legs" : `${count} leg${count !== 1 ? 's' : ''}`;
     
-    if (count > 0 && SectionStateManager.sections.travel) {
-      SectionStateManager.expandSection('travel');
-    }
   }
 }
 
-setInterval(updateQuickStats, 2500);
-
-// ============================================================================
-// INSIGHTS ELEMENT REFERENCES (shared with other modules)
-// ============================================================================
 const insightsForecastEl = document.getElementById("ins-forecast");
 const insightsTreesEl = document.getElementById("ins-trees");
 const insightsTopEl = document.getElementById("ins-top");
 const insightsTipEl = document.getElementById("ins-tip");
-const chatToggleBtn = document.getElementById("dashboard-chat-toggle");
-const chatPanelEl = document.getElementById("dashboard-chat-panel");
-const chatCloseBtn = document.getElementById("dashboard-chat-close");
-const chatMessagesEl = document.getElementById("dashboard-chat-messages");
-const chatFormEl = document.getElementById("dashboard-chat-form");
-const chatInputEl = document.getElementById("dashboard-chat-input");
-const chatStatusEl = document.getElementById("dashboard-chat-status");
-const chatSendBtn = document.getElementById("dashboard-chat-send");
 
-let chatHistory = [];
-let isChatRequestPending = false;
-let isChatConfigured = true;
-
-function initializeDashboardChat() {
-  if (!chatToggleBtn || !chatPanelEl || !chatMessagesEl || !chatFormEl || !chatInputEl) {
-    return;
-  }
-
-  renderChatMessage(
-    'assistant',
-    'Ask me about your live CO2, footprint, trip plan, or insights. I only answer from the dashboard data you already have, plus grounded carbon-reduction guidance.'
-  );
-  refreshChatAvailability();
-
-  chatToggleBtn.addEventListener("click", () => {
-    const willOpen = chatPanelEl.hidden;
-    chatPanelEl.hidden = !willOpen;
-    if (willOpen) {
-      chatInputEl.focus();
-    }
-  });
-
-  chatCloseBtn?.addEventListener("click", () => {
-    chatPanelEl.hidden = true;
-  });
-
-  chatFormEl.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (isChatRequestPending) return;
-
-    if (!isChatConfigured) {
-      renderChatMessage('assistant', 'Chat is unavailable until OPENROUTER_API_KEY is added on the backend.');
-      return;
-    }
-
-    const message = chatInputEl.value.trim();
-    if (!message) return;
-
-    renderChatMessage('user', message);
-    chatInputEl.value = '';
-    setChatPendingState(true);
-
-    try {
-      const response = await sendDashboardChatMessage({
-        message,
-        dashboardContext: buildDashboardChatContext(),
-        conversation: chatHistory.slice(-6)
-      });
-
-      chatHistory.push({ role: 'user', content: message });
-      chatHistory.push({ role: 'assistant', content: response.answer });
-      chatHistory = chatHistory.slice(-8);
-
-      renderChatMessage('assistant', response.answer);
-      updateChatStatus(response);
-    } catch (error) {
-      renderChatMessage('assistant', error.message || 'Chat service is unavailable right now.');
-      if (chatStatusEl) {
-        chatStatusEl.textContent = error.message || 'Chat service unavailable.';
-      }
-    } finally {
-      setChatPendingState(false);
-    }
-  });
+const controls = document.querySelectorAll('#calculator input, #calculator select, #goal');
+for (const field of controls) {
+  const key = 'carbon-demo:' + field.id;
+  const saved = localStorage.getItem(key);
+  if (saved !== null) field.value = saved;
+  field.addEventListener('input', () => localStorage.setItem(key, field.value));
 }
-
-async function refreshChatAvailability() {
-  if (!chatStatusEl) return;
-
-  try {
-    const status = await getDashboardChatStatus();
-    isChatConfigured = Boolean(status.configured);
-    chatStatusEl.textContent = isChatConfigured
-      ? `Grounded chat ready via ${status.provider}/${status.model}.`
-      : 'Chat unavailable until the backend OpenRouter API key is added.';
-  } catch (error) {
-    isChatConfigured = false;
-    chatStatusEl.textContent = 'Chat status unavailable right now.';
-  }
-}
-
-function buildDashboardChatContext() {
-  const liveLocation = document.getElementById("prediction-location")?.textContent?.trim();
-  const currentLocation = (document.getElementById("sensor-type") ? 'lab-1' : '') || liveLocation || 'lab-1';
-  const liveStatusText = document.getElementById("status-text")?.textContent?.trim() || '';
-  const sensorStatus = document.getElementById("sensor-status")?.textContent?.trim() || '';
-  const currentPpmText = document.getElementById("co2-value")?.textContent?.trim() || '';
-  const footprintTips = fpTipsEl?.textContent
-    ? fpTipsEl.textContent.split('|').map((tip) => tip.trim()).filter(Boolean)
-    : [];
-
-  const travelStats = calculatePlanStatistics(travelLegs);
-  const travelRecommendations = Array.from(tRecsEl?.querySelectorAll('li') || [])
-    .map((item) => item.textContent.trim())
-    .filter(Boolean);
-
-  return {
-    liveCo2: {
-      currentPpm: Number.parseInt(currentPpmText, 10) || null,
-      quality: document.getElementById("co2-quality")?.textContent?.trim() || '',
-      statusText: liveStatusText,
-      sensorStatus,
-      sensorType: document.getElementById("sensor-type")?.textContent?.trim() || '',
-      location: currentLocation,
-      lastUpdate: document.getElementById("last-update")?.textContent?.trim() || '',
-      isSimulationMode: liveStatusText.includes('Simulation Mode')
-    },
-    footprint: {
-      totalText: fpTotalEl?.textContent?.trim() || '',
-      totalTonsPerYear: parseFootprintTotal(fpTotalEl?.textContent),
-      tips: footprintTips,
-      inputs: {
-        carKmPerWeek: Number(fpCarEl?.value) || 0,
-        flightHoursPerYear: Number(fpFlightsEl?.value) || 0,
-        electricityBillPerMonth: Number(fpElectricityEl?.value) || 0,
-        shoppingSpendPerMonth: Number(fpShoppingEl?.value) || 0,
-        diet: fpDietEl?.value || ''
-      }
-    },
-    travelPlan: {
-      legCount: travelLegs.length,
-      totalEmissionKg: travelStats.totalEmission,
-      totalTrips: travelStats.totalTrips,
-      totalDistanceKm: travelStats.totalDistance,
-      topContributor: travelStats.topContributor,
-      recommendations: travelRecommendations,
-      legs: travelLegs.map((leg) => ({
-        origin: leg.origin,
-        destination: leg.dest,
-        mode: leg.mode,
-        trips: leg.trips,
-        months: leg.months,
-        distanceKm: leg.distance,
-        emissionPerTripKg: leg.emissionPerTrip
-      }))
-    },
-    insights: {
-      forecastText: insightsForecastEl?.textContent?.trim() || '',
-      treesText: insightsTreesEl?.textContent?.trim() || '',
-      topContributorText: insightsTopEl?.textContent?.trim() || '',
-      actionableTip: insightsTipEl?.textContent?.trim() || ''
-    },
-    recommendations: {
-      buildingId: currentLocation,
-      summary: []
-    }
-  };
-}
-
-function parseFootprintTotal(totalText = '') {
-  const parsed = Number.parseFloat(String(totalText).replace(/[^\d.]/g, ''));
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function renderChatMessage(role, text) {
-  if (!chatMessagesEl) return;
-
-  const wrapper = document.createElement('div');
-  wrapper.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
-
-  const bubble = document.createElement('div');
-  bubble.className = `chat-bubble ${role}`;
-  bubble.textContent = text;
-
-  wrapper.appendChild(bubble);
-  chatMessagesEl.appendChild(wrapper);
-  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
-}
-
-function updateChatStatus(response) {
-  if (!chatStatusEl) return;
-
-  const warnings = Array.isArray(response.warnings) ? response.warnings : [];
-  if (warnings.length) {
-    chatStatusEl.textContent = warnings.join(' ');
-    return;
-  }
-
-  const used = response.usedContext || {};
-  const usedKeys = Object.entries(used)
-    .filter(([, value]) => Boolean(value))
-    .map(([key]) => key);
-
-  chatStatusEl.textContent = usedKeys.length
-    ? `Grounded in: ${usedKeys.join(', ')}.`
-    : 'Grounded answer generated with limited dashboard data.';
-}
-
-function setChatPendingState(isPending) {
-  isChatRequestPending = isPending;
-  if (chatSendBtn) {
-    chatSendBtn.disabled = isPending;
-    chatSendBtn.textContent = isPending ? 'Thinking...' : 'Send';
-  }
-  if (chatStatusEl && isPending) {
-    chatStatusEl.textContent = 'Preparing a grounded answer from your dashboard context...';
-  }
-}
-
-// ============================================================================
-// INITIALIZATION
-// ============================================================================
-
-// Initialize when DOM is fully loaded
-// Always wait for DOMContentLoaded to ensure all elements are available
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    initializeFootprintCalculator();
-    initializeTravelPlanner();
-    initializeDashboardChat();
-    console.log("Carbon Neutrality app initialized");
-  });
-} else {
-  // DOM is already ready, but use setTimeout to ensure all elements are rendered
-  setTimeout(() => {
-    initializeFootprintCalculator();
-    initializeTravelPlanner();
-    initializeDashboardChat();
-    console.log("Carbon Neutrality app initialized");
-  }, 0);
+initializeFootprintCalculator();
+initializeTravelPlanner();
+renderTravelTable();
+updateTravelSummary();
+if (location.hash) {
+  expand(location.hash.slice(1));
+  requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
 }

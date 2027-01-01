@@ -1,0 +1,10 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/dashboard", "destination": "/dashboard.html", "permanent": false },
+    { "source": "/predictions", "destination": "/predictions.html", "permanent": false },
+    { "source": "/recommendations", "destination": "/recommendations.html", "permanent": false }
+  ]
+}

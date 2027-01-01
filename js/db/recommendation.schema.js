@@ -201,11 +201,12 @@ recommendationSchema.methods.isStale = function() {
 /**
  * Get active (unresolved) recommendations for a building
  */
-recommendationSchema.statics.getActiveByBuilding = function(buildingId) {
+recommendationSchema.statics.getActiveByBuilding = function(buildingId, organizationId = null) {
   return this.aggregate([
     {
       $match: {
         buildingId,
+        organizationId,
         isResolved: false,
         dismissedAt: null
       }

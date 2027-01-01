@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+html {scroll-padding-top: 80px}
+#home {background:radial-gradient(ellipse at 78% 35%,#10b98124,transparent 60%)}
+#home h1 {letter-spacing:-.045em;line-height:1.12}
+#home a, button, .nav-link {transition:transform .2s,background-color .2s,box-shadow .2s}
+#home a:hover,button:hover {transform:translateY(-2px)}
+#home a:active,button:active {transform:scale(.97)}
+#home .grid > div {min-width:0}
+#home .grid > div:nth-child(2) {animation:rise .7s .09s backwards}
+#home h1,nav.open {animation:rise .45s backwards}
+@keyframes rise {from{opacity:0;transform:translateY(14px)}}
+#main-app .collapsible-section:not(.collapsed) .collapsible-content {max-height:none}
+#main-app .collapsible-section.collapsed .collapsible-content {visibility:hidden}
+#main-app .collapsible-header {flex-wrap:wrap;gap:12px}
+#main-app .collapsible-header > div {max-width:100%}
+#main-app .text-\[10px\] {font-size:12px}
+#main-app .grid > * {min-width:0}
+#main-app canvas {max-width:100%}
+#main-app section {scroll-margin-top:6px}
+#main-app .collapsible-header:focus-visible {outline:3px solid #10b981}
+#main-app #aqi-city-input {min-width:0}
+@media(max-width:1279px){
+ header nav.open {display:grid;position:absolute;top:100%;left:0;right:0;background:white;padding:20px;gap:16px;box-shadow:0 14px 22px #0001}
+ .dark header nav.open {background:#111827}
+}
+@media(max-width:640px){
+ #main-app .collapsible-inner,#main-app .collapsible-header {padding:16px}
+ #main-app .collapsible-header h2 {font-size:19px}
+ #main-app .collapsible-header .flex {flex-wrap:wrap}
+ #main-app #aqi-city-input {width:120px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

@@ -76,8 +76,9 @@ export async function analyzeEmissions({
   // Build a map for quick lookup: emissionSource -> profile
   const profileMap = new Map();
   for (const profile of profiles) {
-    // Org-specific profiles override global ones (stored last)
-    profileMap.set(profile.emissionSource, profile);
+    if (!profileMap.has(profile.emissionSource) || profile.organizationId != null) {
+      profileMap.set(profile.emissionSource, profile);
+    }
   }
 
   // ============================================
@@ -86,6 +87,9 @@ export async function analyzeEmissions({
   const analysis = [];
   const summary = {
     totalSources: aggregatedEmissionData.length,
+    comparedCount: 0,
+    invalidCount: 0,
+    unprofiledCount: 0,
     normalCount: 0,
     highUsageCount: 0,
     underUtilizedCount: 0,
@@ -93,10 +97,11 @@ export async function analyzeEmissions({
   };
 
   for (const actual of aggregatedEmissionData) {
-    const { emissionSource, actualPercentage } = actual;
+    const { emissionSource, actualPercentage } = actual ?? {};
 
     // Skip if actual data is invalid
-    if (typeof actualPercentage !== 'number' || actualPercentage < 0) {
+    if (!emissionSource || !Number.isFinite(actualPercentage) || actualPercentage < 0 || actualPercentage > 100) {
+      summary.invalidCount++;
       continue;
     }
 
@@ -104,6 +109,7 @@ export async function analyzeEmissions({
 
     // If no profile exists for this source, mark as unprofiled but still track it
     if (!profile) {
+      summary.unprofiledCount++;
       analysis.push({
         emissionSource,
         status: STATUS.UNPROFILED,
@@ -149,17 +155,18 @@ export async function analyzeEmissions({
         severity = SEVERITY.HIGH;
       }
 
-      message = `${emissionSource} exceeds baseline by ${deviation.toFixed(1)}%`;
+      message = `${emissionSource} exceeds baseline by ${deviation.toFixed(1)} percentage points`;
 
     } else {
       // Actual is LOWER than expected
       status = STATUS.UNDER_UTILIZED;
       summary.underUtilizedCount++;
       severity = null; // No severity for under-utilization (not an issue)
-      message = `${emissionSource} utilization below baseline by ${Math.abs(deviation).toFixed(1)}%`;
+      message = `${emissionSource} utilization below baseline by ${Math.abs(deviation).toFixed(1)} percentage points`;
     }
 
     // Track total deviation (for overall health score)
+    summary.comparedCount++;
     summary.totalDeviation += absDeviation;
 
     analysis.push({
@@ -198,10 +205,10 @@ export async function analyzeEmissions({
   // STEP 5: Calculate overall health score
   // ============================================
   // Score 0-100: 100 = perfect match, 0 = completely off baseline
-  const avgDeviation = summary.totalSources > 0
-    ? summary.totalDeviation / summary.totalSources
-    : 0;
-  const healthScore = Math.max(0, 100 - avgDeviation);
+  const avgDeviation = summary.comparedCount > 0
+    ? summary.totalDeviation / summary.comparedCount
+    : null;
+  const healthScore = avgDeviation === null ? null : Math.round(Math.max(0, 100 - avgDeviation));
 
   return {
     buildingId,
@@ -218,8 +225,8 @@ export async function analyzeEmissions({
     // Summary statistics
     summary: {
       ...summary,
-      healthScore: Math.round(healthScore),
-      avgDeviation: parseFloat(avgDeviation.toFixed(2))
+      healthScore,
+      avgDeviation: avgDeviation === null ? null : parseFloat(avgDeviation.toFixed(2))
     },
 
     // Quick flag for alerting

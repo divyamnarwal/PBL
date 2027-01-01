@@ -1,6 +1,8 @@
 // scripts/seedDemoData.js
 // Seed script for demo data - run with: node scripts/seedDemoData.js
 
+import { BUILDINGS } from '../js/db/demoBuildings.js';
+import { DEFAULT_EMISSION_PROFILES as PROFILES } from '../js/db/recommendationDefaults.js';
 import dotenv from 'dotenv';
 import mongoDBService from '../js/db/mongodb.service.js';
 import EmissionProfile from '../js/db/emissionProfile.schema.js';
@@ -15,26 +17,7 @@ dotenv.config();
 // ============================================
 
 // Demo building IDs for filtering
-const DEMO_BUILDING_IDS = ['office-demo-001', 'campus-demo-001'];
-
-const PROFILES = [
-  // OFFICE (global)
-  { buildingType: 'OFFICE', emissionSource: 'HVAC', expectedContributionPercentage: 45, description: 'Heating, ventilation, and air conditioning systems' },
-  { buildingType: 'OFFICE', emissionSource: 'LIGHTING', expectedContributionPercentage: 20, description: 'Indoor and outdoor lighting systems' },
-  { buildingType: 'OFFICE', emissionSource: 'ELECTRICITY', expectedContributionPercentage: 25, description: 'Grid electricity for office equipment' },
-  { buildingType: 'OFFICE', emissionSource: 'EQUIPMENT', expectedContributionPercentage: 10, description: 'Office equipment and appliances' },
-
-  // CAMPUS (global)
-  { buildingType: 'CAMPUS', emissionSource: 'ELECTRICITY', expectedContributionPercentage: 35, description: 'Hostel and facility electricity' },
-  { buildingType: 'CAMPUS', emissionSource: 'EQUIPMENT', expectedContributionPercentage: 30, description: 'Lab and workshop equipment' },
-  { buildingType: 'CAMPUS', emissionSource: 'TRANSPORT', expectedContributionPercentage: 20, description: 'Campus shuttle and vehicle emissions' },
-  { buildingType: 'CAMPUS', emissionSource: 'LIGHTING', expectedContributionPercentage: 15, description: 'Campus street and building lighting' },
-
-  // INDUSTRIAL (global)
-  { buildingType: 'INDUSTRIAL', emissionSource: 'FUEL', expectedContributionPercentage: 50, description: 'Generator and fuel consumption' },
-  { buildingType: 'INDUSTRIAL', emissionSource: 'EQUIPMENT', expectedContributionPercentage: 30, description: 'Heavy machinery and equipment' },
-  { buildingType: 'INDUSTRIAL', emissionSource: 'ELECTRICITY', expectedContributionPercentage: 20, description: 'Industrial power consumption' },
-];
+const DEMO_BUILDING_IDS = BUILDINGS.map(row => row.buildingId);
 
 const ORG_OVERRIDE = {
   buildingType: 'OFFICE',
@@ -44,29 +27,6 @@ const ORG_OVERRIDE = {
   organizationId: 'org-demo-001',
   isActive: true
 };
-
-const BUILDINGS = [
-  {
-    buildingId: 'office-demo-001',
-    buildingType: 'OFFICE',
-    emissions: [
-      { emissionSource: 'HVAC', actualPercentage: 65 },
-      { emissionSource: 'LIGHTING', actualPercentage: 15 },
-      { emissionSource: 'ELECTRICITY', actualPercentage: 15 },
-      { emissionSource: 'EQUIPMENT', actualPercentage: 5 }
-    ]
-  },
-  {
-    buildingId: 'campus-demo-001',
-    buildingType: 'CAMPUS',
-    emissions: [
-      { emissionSource: 'TRANSPORT', actualPercentage: 35 },
-      { emissionSource: 'ELECTRICITY', actualPercentage: 30 },
-      { emissionSource: 'LIGHTING', actualPercentage: 20 },
-      { emissionSource: 'EQUIPMENT', actualPercentage: 15 }
-    ]
-  }
-];
 
 // ============================================
 // SEED FUNCTIONS

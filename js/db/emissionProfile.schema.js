@@ -115,10 +115,7 @@ emissionProfileSchema.statics.getByBuildingType = function(buildingType, organiz
   return this.find({
     buildingType,
     isActive: true,
-    $or: [
-      { organizationId },
-      { organizationId: { $exists: false } }
-    ]
+    organizationId: organizationId == null ? null : { $in: [null, organizationId] }
   }).sort({ expectedContributionPercentage: -1 });
 };
 
@@ -129,14 +126,15 @@ emissionProfileSchema.statics.getTotalContribution = function(buildingType, orga
   const matchQuery = {
     buildingType,
     isActive: true,
-    $or: [
-      { organizationId },
-      { organizationId: { $exists: false } }
-    ]
+    organizationId: organizationId == null ? null : { $in: [null, organizationId] }
   };
 
   return this.aggregate([
     { $match: matchQuery },
+    // Prefer an organization override to its global fallback.
+    { $sort: { organizationId: -1 } },
+    { $group: { _id: '$emissionSource', profile: { $first: '$$ROOT' } } },
+    { $replaceRoot: { newRoot: '$profile' } },
     {
       $group: {
         _id: '$buildingType',
