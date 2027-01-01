@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => {
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'public/index.html'),
-        ...(auth ? { login: resolve(__dirname, 'public/login.html'),
-        signup: resolve(__dirname, 'public/signup.html') } : {}),
+        login: resolve(__dirname, 'public/login.html'),
+        signup: resolve(__dirname, 'public/signup.html'),
         dashboard: resolve(__dirname, 'public/dashboard.html'),
         recommendations: resolve(__dirname, 'public/recommendations.html'),
         predictions: resolve(__dirname, 'public/predictions.html'),

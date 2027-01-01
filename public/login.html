@@ -26,6 +26,8 @@
       </div>
     </div>
 
+    <div id="account-status" role="status" class="text-center text-gray-800 dark:text-gray-100">Checking account availability…</div>
+    <div id="account-fields" hidden>
     <h2 class="text-3xl font-bold mb-2 text-center text-gray-800 dark:text-gray-100">
       Welcome Back
     </h2>
@@ -41,7 +43,7 @@
           Email Address
         </label>
         <input
-          type="email"
+          type="email" autocomplete="username"
           id="login-email"
           required
           placeholder="you@example.com"
@@ -55,7 +57,7 @@
           Password
         </label>
         <input
-          type="password"
+          type="password" autocomplete="current-password"
           id="login-password"
           required
           placeholder="••••••••"
@@ -65,7 +67,7 @@
       </div>
 
       <!-- Error Message -->
-      <p id="login-error" class="text-red-500 text-sm hidden"></p>
+      <p role="alert" id="login-error" class="text-red-500 text-sm hidden"></p>
 
       <!-- Submit Button -->
       <button
@@ -83,9 +85,7 @@
         Sign up
       </a>
     </div>
+    </div>
   </section>
-
-  <!-- Auth Module -->
-  <script type="module" src="/js/auth.js"></script>
-</body>
-</html>
+  <script type="module" src="./account.js"></script>
+</body></html>

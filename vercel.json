@@ -3,6 +3,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "redirects": [
+    { "source": "/login", "destination": "/login.html", "permanent": false },
+    { "source": "/signup", "destination": "/signup.html", "permanent": false },
     { "source": "/dashboard", "destination": "/dashboard.html", "permanent": false },
     { "source": "/predictions", "destination": "/predictions.html", "permanent": false },
     { "source": "/recommendations", "destination": "/recommendations.html", "permanent": false }
